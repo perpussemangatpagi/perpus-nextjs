@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { safeEqual, sessionCookie } from '../../../lib/session';
 
 export async function POST(request) {
   try {
@@ -14,11 +15,13 @@ export async function POST(request) {
     }
 
     // Cocokin inputan dengan data di Vercel
-    if (username === validUser && password === validPass) {
-      return NextResponse.json({
+    if (safeEqual(username, validUser) && safeEqual(password, validPass)) {
+      const response = NextResponse.json({
         success: true,
         user: { name: 'Mina Sari', role: 'Kepala Perpustakaan' } // Data paten untuk Mina Sari
       }, { status: 200 });
+      response.headers.set('Set-Cookie', sessionCookie());
+      return response;
     } else {
       return NextResponse.json({ error: "Username atau Password salah bre! Hayo ngaku siapa lu?" }, { status: 401 });
     }

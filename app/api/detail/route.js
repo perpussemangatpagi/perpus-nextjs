@@ -9,6 +9,10 @@ export async function POST(request) {
     const usersList = JSON.parse(process.env.CMS_USERS || '[]');
     const user = usersList.find(u => u.user === username && u.pass === password);
     if (!user) return NextResponse.json({ error: 'Akses ditolak' }, { status: 401 });
+    // CMS hanya boleh menghapus berita, bukan kode/file repo lain.
+    if (typeof path !== 'string' || !/^(berita|content\/berita)\/[A-Za-z0-9][A-Za-z0-9._-]*\.md$/.test(path) || path.includes('..')) {
+      return NextResponse.json({ error: 'Path tidak diizinkan' }, { status: 400 });
+    }
 
     const res = await fetch(`https://api.github.com/repos/${repo}/contents/${path}`, {
       method: 'DELETE',

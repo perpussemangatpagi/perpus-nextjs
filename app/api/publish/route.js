@@ -1,8 +1,24 @@
 import { NextResponse } from 'next/server';
+import { isAuthenticated } from '../../../lib/session';
+
+// Nama file berita harus satu file .md polos di folder berita/,
+// tanpa garis miring atau .. supaya tidak bisa keluar folder.
+const MD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
+const UPLOAD_URL = /^\/uploads\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)$/;
 
 export async function POST(request) {
   try {
+    // Semua aksi CMS wajib sesi login; sebelumnya endpoint ini
+    // terbuka untuk siapa saja yang tahu URL-nya.
+    if (!isAuthenticated(request)) {
+      return NextResponse.json({ error: "Akses ditolak, login dulu." }, { status: 401 });
+    }
     const body = await request.json();
+    if (['get', 'delete', 'save'].includes(body.action) &&
+        (typeof body.filename !== 'string' || !MD_NAME.test(body.filename) || body.filename.includes('..'))) {
+      return NextResponse.json({ error: "Nama file berita tidak valid." }, { status: 400 });
+    }
     const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
     const GITHUB_REPO = "perpussemangatpagi/perpus-nextjs";
 
@@ -44,6 +60,7 @@ export async function POST(request) {
             const imageUrls = JSON.parse(imagesMatch[1]);
             for (const url of imageUrls) {
               // Misal URL: "/uploads/170000000-foto.jpg" -> path: "public/uploads/170000000-foto.jpg"
+              if (typeof url !== 'string' || !UPLOAD_URL.test(url) || url.includes('..')) continue;
               const imgPath = `public${url}`;
               
               // Cek SHA gambar di GitHub
@@ -81,6 +98,9 @@ export async function POST(request) {
     if (body.action === 'upload_image') {
       const rawName = body.filename.split(/[/\\]/).pop() || 'image.jpg';
       const cleanName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_').toLowerCase();
+      if (!IMAGE_EXT.test(cleanName) || typeof body.base64 !== 'string' || !body.base64) {
+        return NextResponse.json({ error: "Hanya file gambar yang boleh diunggah." }, { status: 400 });
+      }
       const imgPath = `public/uploads/${Date.now()}-${cleanName}`;
       
       const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${imgPath}`, {
